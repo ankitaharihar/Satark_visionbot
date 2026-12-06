@@ -273,8 +273,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📞 **Support**
 
-- **Issues**: [GitHub Issues](https://github.com/Adownloader17/Satark_visionbot/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/Adownloader17/Satark_visionbot/discussions)
+- **Issues**: [GitHub Issues](https://github.com/ankitaharihar/Satark_visionbot/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/ankitaharihar/Satark_visionbot/discussions)
 - **Email**: [Your email here]
 
 ## 🔮 **Roadmap**
