@@ -47,7 +47,7 @@ Satark Vision Bot is an advanced Telegram bot designed to protect users from phi
 1. **Clone the repository:**
 
 ```bash
-git clone https://github.com/Adownloader17/Satark_visionbot.git
+git clone https://github.com/ankitaharihar/Satark_visionbot.git
 cd Satark_visionbot
 ```
 
