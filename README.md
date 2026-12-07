@@ -1,4 +1,4 @@
-# 🔒 Satark Vision Bot - Advanced Telegram Phishing Detection
+# 🔒 Satark Vision Bot - Advanced Telegram Phishing Detection..
 
 > A comprehensive Telegram bot for real-time phishing URL detection and security analysis
 
