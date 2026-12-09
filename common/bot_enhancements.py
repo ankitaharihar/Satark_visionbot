@@ -66,7 +66,7 @@ def check_threat_intel(url: str, domain: str) -> Dict:
             vt_response = requests.get(
                 vt_url,
                 headers={"x-apikey": VT_API_KEY},
-                timeout=12
+                timeout=5
             )
             if vt_response.status_code == 200:
                 vt_json = vt_response.json()

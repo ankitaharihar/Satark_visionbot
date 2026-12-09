@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import html
+import time
 from pathlib import Path
 import telegram
 from telegram.ext import Application, CommandHandler, MessageHandler, filters
@@ -38,6 +39,15 @@ TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 if not TELEGRAM_TOKEN:
     print("❌ TELEGRAM_TOKEN not found in environment variables")
     sys.exit(1)
+
+
+async def _check_threat_intel_timed(url, domain):
+    started = time.perf_counter()
+    try:
+        return await asyncio.to_thread(check_threat_intel, url, domain)
+    finally:
+        print(f"[timing] Threat intel: {time.perf_counter() - started:.2f}s")
+
 
 # ------------------ HANDLERS ------------------
 
@@ -82,10 +92,11 @@ async def analyze_url_message(update: telegram.Update, context):
 
     for url in urls:
         try:
-            result = await asyncio.to_thread(classify_url, url)
             domain = urlparse(url).hostname or ""
-
-            threat_intel = check_threat_intel(url, domain)
+            result, threat_intel = await asyncio.gather(
+                asyncio.to_thread(classify_url, url),
+                _check_threat_intel_timed(url, domain),
+            )
             final_score = min(100, result['risk_score'] + threat_intel['risk_score'])
 
             if threat_intel['is_malicious'] and result['verdict'] != 'PHISHING':

@@ -8,6 +8,10 @@ import re
 import ssl
 import socket
 import requests
+import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from urllib.parse import urlparse
 from datetime import datetime, timezone
 from dotenv import load_dotenv
@@ -73,6 +77,11 @@ BANK_DOMAIN_ALLOWLIST = {
     "icicibank.com": {"icici", "icicibank", "bank"},
     "axisbank.com": {"axis", "axisbank", "bank"},
 }
+
+_DOMAIN_AGE_CACHE = OrderedDict()
+_DOMAIN_AGE_CACHE_LOCK = Lock()
+_DOMAIN_AGE_CACHE_TTL = 24 * 60 * 60
+_DOMAIN_AGE_CACHE_MAX_ENTRIES = 2048
 
 
 def _levenshtein_distance(a: str, b: str) -> int:
@@ -172,25 +181,49 @@ def check_ssl(domain):
 def check_domain_age(domain):
     """Domain age via RDAP over HTTPS (WHOIS port 43 is blocked on many networks).
     A failed lookup adds 0 risk: our network problem is not the website's fault."""
-    ext = tldextract.extract(domain)
+    ext = _TLD_EXTRACT(domain)
     if not ext.domain or not ext.suffix:
         return None, 0, None
     reg_domain = f"{ext.domain}.{ext.suffix}"
+
+    now = time.monotonic()
+    with _DOMAIN_AGE_CACHE_LOCK:
+        cached = _DOMAIN_AGE_CACHE.get(reg_domain)
+        if cached:
+            expires_at, result = cached
+            if expires_at > now:
+                _DOMAIN_AGE_CACHE.move_to_end(reg_domain)
+                return result
+            del _DOMAIN_AGE_CACHE[reg_domain]
+
     try:
-        r = requests.get(f"https://rdap.org/domain/{reg_domain}", timeout=8)
+        r = requests.get(f"https://rdap.org/domain/{reg_domain}", timeout=5)
         if r.status_code != 200:
             return None, 0, None
         for ev in r.json().get("events", []):
             if ev.get("eventAction") == "registration":
                 created = datetime.fromisoformat(ev["eventDate"].replace("Z", "+00:00"))
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
                 age_days = (datetime.now(timezone.utc) - created).days
                 if age_days < 7:
-                    return age_days, 40, f"Domain only {age_days} days old — very new!"
-                if age_days < 30:
-                    return age_days, 30, f"Domain only {age_days} days old — recently registered"
-                if age_days < 90:
-                    return age_days, 20, f"Domain is {age_days} days old — relatively new"
-                return age_days, 0, None
+                    result = (age_days, 40, f"Domain only {age_days} days old — very new!")
+                elif age_days < 30:
+                    result = (age_days, 30, f"Domain only {age_days} days old — recently registered")
+                elif age_days < 90:
+                    result = (age_days, 20, f"Domain is {age_days} days old — relatively new")
+                else:
+                    result = (age_days, 0, None)
+
+                with _DOMAIN_AGE_CACHE_LOCK:
+                    _DOMAIN_AGE_CACHE[reg_domain] = (
+                        time.monotonic() + _DOMAIN_AGE_CACHE_TTL,
+                        result,
+                    )
+                    _DOMAIN_AGE_CACHE.move_to_end(reg_domain)
+                    while len(_DOMAIN_AGE_CACHE) > _DOMAIN_AGE_CACHE_MAX_ENTRIES:
+                        _DOMAIN_AGE_CACHE.popitem(last=False)
+                return result
         return None, 0, None
     except Exception:
         return None, 0, None
@@ -221,6 +254,14 @@ def check_brand_impersonation(url, domain):
 def ai_classify_url(url):
     from common.ai_model.local_bert import classify_with_local_bert
     return classify_with_local_bert(url)
+
+
+def _timed_check(label, check, *args):
+    started = time.perf_counter()
+    try:
+        return check(*args)
+    finally:
+        print(f"[timing] {label}: {time.perf_counter() - started:.2f}s")
 
 
 def classify_url(url: str):
@@ -271,16 +312,24 @@ def classify_url(url: str):
         score += 10
         reasons.append("Domain has many subdomains")
 
+    # These checks are independent, so run them concurrently.
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        ssl_future = executor.submit(_timed_check, "SSL", check_ssl, domain)
+        age_future = executor.submit(_timed_check, "RDAP", check_domain_age, domain)
+        ai_future = executor.submit(_timed_check, "AI", ai_classify_url, url)
+
+        ssl_info = ssl_future.result()
+        age_days, whois_score, whois_reason = age_future.result()
+        ai_label, ai_confidence = ai_future.result()
+
     # 5. SSL Check
-    ssl_info = check_ssl(domain)
     details["ssl"] = ssl_info
     if ssl_info["risk_score"] > 0:
         score += ssl_info["risk_score"]
         if ssl_info["reason"]:
             reasons.append(f"SSL: {ssl_info['reason']}")
 
-    # 6. WHOIS Domain Age
-    age_days, whois_score, whois_reason = check_domain_age(domain)
+    # 6. Domain registration age
     details["domain_age"] = age_days
     score += whois_score
     if whois_reason:
@@ -301,7 +350,6 @@ def classify_url(url: str):
         reasons.extend(typo_findings)
 
     # 8. AI Model Classification
-    ai_label, ai_confidence = ai_classify_url(url)
     details["ai_label"] = ai_label
     details["ai_confidence"] = ai_confidence
 

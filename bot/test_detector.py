@@ -3,7 +3,9 @@ import os
 import sys
 import unittest
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import AsyncMock, Mock, patch
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -13,6 +15,7 @@ if str(ROOT_DIR) not in sys.path:
 from common.ai_model.phishing_detector import (
     _extract_host_and_base,
     check_brand_impersonation,
+    check_domain_age,
     classify_url,
     detect_typosquatting,
 )
@@ -108,6 +111,53 @@ class DetectorDomainTests(unittest.TestCase):
         self.assertEqual(len(SAFE_URLS) + len(PHISHING_URLS), 20)
         self.assertEqual(false_positives, 0)
         self.assertEqual(false_negatives, 0)
+
+    def test_domain_age_success_is_cached(self):
+        registration_date = (
+            datetime.now(timezone.utc) - timedelta(days=365)
+        ).isoformat()
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            "events": [{
+                "eventAction": "registration",
+                "eventDate": registration_date,
+            }]
+        }
+        domain = "domain-age-cache-fixture-unique.com"
+        with patch(
+            "common.ai_model.phishing_detector.requests.get",
+            return_value=response,
+        ) as rdap_get:
+            first_result = check_domain_age(domain)
+            second_result = check_domain_age(domain)
+
+        self.assertEqual(first_result, second_result)
+        rdap_get.assert_called_once_with(
+            f"https://rdap.org/domain/{domain}",
+            timeout=5,
+        )
+
+    def test_classifier_runs_network_and_model_checks_concurrently(self):
+        barrier = Barrier(3)
+
+        def wait_for_all(*args):
+            barrier.wait(timeout=2)
+
+        ssl_result = {"valid": True, "risk_score": 0, "reason": None}
+        with patch(
+            "common.ai_model.phishing_detector.check_ssl",
+            side_effect=lambda domain: (wait_for_all(domain), ssl_result)[1],
+        ), patch(
+            "common.ai_model.phishing_detector.check_domain_age",
+            side_effect=lambda domain: (wait_for_all(domain), (365, 0, None))[1],
+        ), patch(
+            "common.ai_model.phishing_detector.ai_classify_url",
+            side_effect=lambda url: (wait_for_all(url), ("SAFE", 99.0))[1],
+        ):
+            result = classify_url("https://safe-test.example.com/")
+
+        self.assertIn(result["verdict"], {"SAFE", "SUSPICIOUS"})
 
     def test_local_bert_normalizes_model_labels(self):
         test_cases = [
@@ -229,10 +279,11 @@ class WebAndThreatIntelTests(unittest.TestCase):
                     "blacklist_sources": [],
                     "risk_score": 0,
                 }), \
-                patch("common.bot_enhancements.requests.get", return_value=response):
+                patch("common.bot_enhancements.requests.get", return_value=response) as vt_get:
             result = check_threat_intel("https://oneinch.fun/", "oneinch.fun")
 
         self.assertIn("VirusTotal: 0/94 engines flagged this URL", result["details"])
+        self.assertEqual(vt_get.call_args.kwargs["timeout"], 5)
 
     def test_virustotal_without_stats_does_not_claim_clean_result(self):
         response = Mock()

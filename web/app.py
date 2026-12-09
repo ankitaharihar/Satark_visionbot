@@ -4,6 +4,7 @@
 import os
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -29,9 +30,12 @@ CORS(app)
 
 
 def _compute_final_result(url: str):
-    result = classify_url(url)
     domain = urlparse(url).hostname or ""
-    threat_intel = check_threat_intel(url, domain)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        model_future = executor.submit(classify_url, url)
+        intel_future = executor.submit(check_threat_intel, url, domain)
+        result = model_future.result()
+        threat_intel = intel_future.result()
 
     final_score = min(100, int(result.get("risk_score", 0)) + int(threat_intel.get("risk_score", 0)))
 
