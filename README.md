@@ -2,7 +2,7 @@
 
 > A comprehensive Telegram bot for real-time phishing URL detection and security analysis
 
-[![Python Version](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://python.org)
+[![Python Version](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-Bot-blue.svg)](https://telegram.org)
 
@@ -38,7 +38,7 @@ Satark Vision Bot is an advanced Telegram bot designed to protect users from phi
 
 ### **Prerequisites**
 
-- Python 3.8 or higher
+- Python 3.9 or higher
 - Telegram Bot Token (from @BotFather)
 - Windows/Linux/macOS
 

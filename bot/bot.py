@@ -4,6 +4,7 @@ Telegram Phishing Detection Bot
 Explainable, fast, rule-based detection
 """
 
+import asyncio
 import os
 import re
 import sys
@@ -19,6 +20,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from common.ai_model.phishing_detector import classify_url
+from common.ai_model.local_bert import warm_up
 from common.bot_enhancements import (
     check_threat_intel,
     init_analysis_db,
@@ -80,7 +82,7 @@ async def analyze_url_message(update: telegram.Update, context):
 
     for url in urls:
         try:
-            result = classify_url(url)
+            result = await asyncio.to_thread(classify_url, url)
             domain = urlparse(url).hostname or ""
 
             threat_intel = check_threat_intel(url, domain)
@@ -97,26 +99,20 @@ async def analyze_url_message(update: telegram.Update, context):
 
             ai_label = result.get('ai_label') or 'N/A'
             ai_conf = result.get('ai_confidence')
-            llm_label = result.get('llm_label') or 'N/A'
-            llm_conf = result.get('llm_confidence')
-
             ai_conf_text = f"{ai_conf}%" if isinstance(ai_conf, (int, float)) else "N/A"
-            llm_conf_text = f"{llm_conf}%" if isinstance(llm_conf, (int, float)) else "N/A"
 
             verdict_emoji = '🚨' if final_verdict == 'PHISHING' else '⚠️' if final_verdict == 'SUSPICIOUS' else '✅'
 
             safe_domain = html.escape(domain)
             safe_ai_label = html.escape(str(ai_label))
-            safe_llm_label = html.escape(str(llm_label))
             safe_sources = html.escape(', '.join(threat_intel['sources']) if threat_intel['sources'] else 'None')
 
             reply = (
                 f"{verdict_emoji} <b>{html.escape(final_verdict)}</b>\n"
                 f"🔐 <b>Risk Score:</b> {final_score}%\n"
                 f"🌐 <b>Domain:</b> <code>{safe_domain}</code>\n\n"
-                "<b>AI Models:</b>\n"
-                f"• Model 1 (BERT): {safe_ai_label} ({html.escape(ai_conf_text)})\n"
-                f"• Model 2 (Zero-shot): {safe_llm_label} ({html.escape(llm_conf_text)})\n\n"
+                "<b>AI Model:</b>\n"
+                f"• AI Model (BERT, local): {safe_ai_label} ({html.escape(ai_conf_text)})\n\n"
                 "<b>Threat Intelligence:</b>\n"
                 f"• Malicious: {'Yes' if threat_intel['is_malicious'] else 'No'}\n"
                 f"• Sources: {safe_sources}\n"
@@ -178,6 +174,8 @@ def main():
     print("🚀 Starting Phishing Detection Bot...")
 
     init_analysis_db()
+    print("⏳ Loading AI model...")
+    warm_up()
 
     application = Application.builder().token(TELEGRAM_TOKEN).build()
 

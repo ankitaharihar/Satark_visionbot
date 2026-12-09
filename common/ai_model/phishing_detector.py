@@ -9,10 +9,10 @@ import ssl
 import socket
 import requests
 from urllib.parse import urlparse
-from datetime import datetime
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 import tldextract
-from common.ai_model.llm_url_analyzer import analyze_url_with_llm
+
 
 load_dotenv()
 
@@ -170,25 +170,30 @@ def check_ssl(domain):
 
 
 def check_domain_age(domain):
-    """Check domain age via WHOIS"""
+    """Domain age via RDAP over HTTPS (WHOIS port 43 is blocked on many networks).
+    A failed lookup adds 0 risk: our network problem is not the website's fault."""
+    ext = tldextract.extract(domain)
+    if not ext.domain or not ext.suffix:
+        return None, 0, None
+    reg_domain = f"{ext.domain}.{ext.suffix}"
     try:
-        import whois
-        w = whois.whois(domain)
-        creation_date = w.creation_date
-        if isinstance(creation_date, list):
-            creation_date = creation_date[0]
-        if creation_date:
-            age_days = (datetime.now() - creation_date).days
-            if age_days < 7:
-                return age_days, 40, f"Domain only {age_days} days old — very new!"
-            elif age_days < 30:
-                return age_days, 30, f"Domain only {age_days} days old — recently registered"
-            elif age_days < 90:
-                return age_days, 20, f"Domain is {age_days} days old — relatively new"
-            return age_days, 0, None
-        return None, 20, "Domain creation date not found"
+        r = requests.get(f"https://rdap.org/domain/{reg_domain}", timeout=8)
+        if r.status_code != 200:
+            return None, 0, None
+        for ev in r.json().get("events", []):
+            if ev.get("eventAction") == "registration":
+                created = datetime.fromisoformat(ev["eventDate"].replace("Z", "+00:00"))
+                age_days = (datetime.now(timezone.utc) - created).days
+                if age_days < 7:
+                    return age_days, 40, f"Domain only {age_days} days old — very new!"
+                if age_days < 30:
+                    return age_days, 30, f"Domain only {age_days} days old — recently registered"
+                if age_days < 90:
+                    return age_days, 20, f"Domain is {age_days} days old — relatively new"
+                return age_days, 0, None
+        return None, 0, None
     except Exception:
-        return None, 15, "WHOIS lookup failed"
+        return None, 0, None
 
 
 def check_brand_impersonation(url, domain):
@@ -214,37 +219,8 @@ def check_brand_impersonation(url, domain):
 
 
 def ai_classify_url(url):
-    """Use HuggingFace BERT model to classify URL"""
-    if not HF_TOKEN:
-        return None, "HF_TOKEN not set"
-
-    try:
-        headers = {"Authorization": f"Bearer {HF_TOKEN}"}
-        payload = {"inputs": url}
-        response = requests.post(HF_API_URL, headers=headers, json=payload, timeout=15)
-
-        if response.status_code == 200:
-            result = response.json()
-            if isinstance(result, list) and result:
-                predictions = result[0] if isinstance(result[0], list) else result
-                if not all(isinstance(item, dict) and "score" in item for item in predictions):
-                    return None, "Unexpected model response format"
-                best = max(predictions, key=lambda item: float(item["score"]))
-                label = str(best.get("label", "")).upper()
-                if label in {"BENIGN", "SAFE", "LEGITIMATE"}:
-                    label = "SAFE"
-                elif label in {"PHISHING", "MALICIOUS"}:
-                    label = "PHISHING"
-                else:
-                    return None, f"Unexpected model label: {label or 'missing'}"
-                confidence = round(float(best["score"]) * 100, 1)
-                return label, confidence
-        elif response.status_code == 503:
-            return None, "Model loading, please retry"
-        else:
-            return None, f"API error: {response.status_code}"
-    except Exception as e:
-        return None, str(e)
+    from common.ai_model.local_bert import classify_with_local_bert
+    return classify_with_local_bert(url)
 
 
 def classify_url(url: str):
@@ -342,7 +318,7 @@ def classify_url(url: str):
         score = max(0, score - ai_reduce)
 
     # 9. Zero-shot AI Model Classification
-    llm_result = analyze_url_with_llm(url)
+    llm_result = {"label": None, "confidence": None, "error": None}
     llm_label = llm_result.get("label")
     llm_confidence = llm_result.get("confidence")
     llm_error = llm_result.get("error")

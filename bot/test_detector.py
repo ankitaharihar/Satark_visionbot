@@ -9,17 +9,12 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from common.ai_model.phishing_detector import (
-    HF_API_URL,
     _extract_host_and_base,
-    ai_classify_url,
     check_brand_impersonation,
     classify_url,
     detect_typosquatting,
 )
-from common.ai_model.llm_url_analyzer import (
-    ZERO_SHOT_MODEL_URLS,
-    _query_zero_shot_model,
-)
+from common.ai_model.local_bert import classify_with_local_bert
 
 
 SAFE_URLS = [
@@ -110,36 +105,24 @@ class DetectorDomainTests(unittest.TestCase):
         self.assertEqual(false_positives, 0)
         self.assertEqual(false_negatives, 0)
 
-    def test_huggingface_model_response_shapes(self):
-        bert_response = Mock()
-        bert_response.status_code = 200
-        bert_response.json.return_value = [
-            {"label": "benign", "score": 0.9},
-            {"label": "phishing", "score": 0.1},
+    def test_local_bert_normalizes_model_labels(self):
+        test_cases = [
+            ("phishing", "PHISHING"),
+            ("LABEL_1", "PHISHING"),
+            ("benign", "SAFE"),
+            ("LABEL_0", "SAFE"),
         ]
-        llm_response = Mock()
-        llm_response.status_code = 200
-        llm_response.json.return_value = (
-            {"labels": ["phishing", "safe"], "scores": [0.9, 0.1]}
-        )
-        post = Mock(side_effect=[bert_response, llm_response])
-        with patch("requests.post", post), patch(
-            "common.ai_model.phishing_detector.HF_TOKEN", "test-token"
-        ), patch("common.ai_model.llm_url_analyzer.HF_TOKEN", "test-token"):
-            bert_label, bert_confidence = ai_classify_url("https://example.com/")
-            llm_vote = _query_zero_shot_model(
-                "https://example.com/",
-                ZERO_SHOT_MODEL_URLS[0],
-            )
-
-        self.assertEqual(bert_label, "SAFE")
-        self.assertEqual(bert_confidence, 90.0)
-        self.assertEqual(llm_vote["label"], "PHISHING")
-        self.assertEqual(llm_vote["confidence"], 90.0)
-        self.assertTrue(HF_API_URL.startswith("https://router.huggingface.co/"))
-        self.assertTrue(ZERO_SHOT_MODEL_URLS[0].startswith("https://router.huggingface.co/"))
-        self.assertEqual(post.call_args_list[0].args[0], HF_API_URL)
-        self.assertEqual(post.call_args_list[1].args[0], ZERO_SHOT_MODEL_URLS[0])
+        for raw_label, expected_label in test_cases:
+            with self.subTest(raw_label=raw_label):
+                mock_pipeline = Mock(return_value=[{"label": raw_label, "score": 0.99}])
+                with patch(
+                    "common.ai_model.local_bert._get_pipeline",
+                    return_value=mock_pipeline,
+                ):
+                    self.assertEqual(
+                        classify_with_local_bert("https://example.invalid/"),
+                        (expected_label, 99.0),
+                    )
 
 
 if __name__ == "__main__":
