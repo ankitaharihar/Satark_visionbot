@@ -12,8 +12,8 @@ load_dotenv()
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 ZERO_SHOT_MODEL_URLS = [
-    os.getenv("ZERO_SHOT_MODEL_URL", "https://api-inference.huggingface.co/models/facebook/bart-large-mnli"),
-    os.getenv("ZERO_SHOT_MODEL_URL_2", "https://api-inference.huggingface.co/models/MoritzLaurer/deberta-v3-large-zeroshot-v2.0"),
+    os.getenv("ZERO_SHOT_MODEL_URL", "https://router.huggingface.co/hf-inference/models/facebook/bart-large-mnli"),
+    os.getenv("ZERO_SHOT_MODEL_URL_2", "https://router.huggingface.co/hf-inference/models/MoritzLaurer/deberta-v3-large-zeroshot-v2.0"),
 ]
 
 

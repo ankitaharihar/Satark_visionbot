@@ -8,8 +8,7 @@ load_dotenv()
 # Enhanced configuration
 class BotConfig:
     def __init__(self):
-        # Get token from environment variable (more secure)
-        self.TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN', '7776856290:AAGc54x230eAigcP-8Y8VvTy7YE_cNA7lqw')
+        self.TELEGRAM_TOKEN = os.getenv('TELEGRAM_TOKEN')
         
         # Rate limiting settings
         self.MAX_REQUESTS_PER_MINUTE = 10

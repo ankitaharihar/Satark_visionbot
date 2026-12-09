@@ -11,12 +11,17 @@ import requests
 from urllib.parse import urlparse
 from datetime import datetime
 from dotenv import load_dotenv
+import tldextract
 from common.ai_model.llm_url_analyzer import analyze_url_with_llm
 
 load_dotenv()
 
 HF_TOKEN = os.getenv("HF_TOKEN")
-HF_API_URL = "https://api-inference.huggingface.co/models/ealvaradob/bert-finetuned-phishing"
+HF_API_URL = os.getenv(
+    "PHISHING_MODEL_URL",
+    "https://router.huggingface.co/hf-inference/models/ealvaradob/bert-finetuned-phishing",
+)
+_TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=())
 
 # Known brands for impersonation detection
 BRAND_KEYWORDS = [
@@ -54,6 +59,19 @@ TRUSTED_BRAND_DOMAINS = {
     "linkedin": ["linkedin.com"],
     "telegram": ["telegram.org"],
     "whatsapp": ["whatsapp.com"],
+    "hdfcbank": ["hdfcbank.com"],
+    "sbi": ["sbi.co.in", "onlinesbi.sbi"],
+    "onlinesbi": ["onlinesbi.sbi"],
+    "icicibank": ["icicibank.com"],
+    "axisbank": ["axisbank.com"],
+}
+
+BANK_DOMAIN_ALLOWLIST = {
+    "hdfcbank.com": {"hdfc", "hdfcbank", "bank"},
+    "sbi.co.in": {"sbi", "bank"},
+    "onlinesbi.sbi": {"sbi", "bank"},
+    "icicibank.com": {"icici", "icicibank", "bank"},
+    "axisbank.com": {"axis", "axisbank", "bank"},
 }
 
 
@@ -79,12 +97,18 @@ def _levenshtein_distance(a: str, b: str) -> int:
 
 
 def _extract_host_and_base(domain: str):
-    """Extract host and approximate base label from a domain/netloc string."""
-    host = domain.lower().split(":")[0].strip(".")
+    """Extract hostname, registrable label, and final suffix label."""
+    host = (urlparse(f"//{domain}").hostname or domain).lower().rstrip(".")
     labels = [p for p in host.split(".") if p]
-    base = labels[-2] if len(labels) >= 2 else (labels[0] if labels else "")
-    tld = labels[-1] if labels else ""
+    extracted = _TLD_EXTRACT(host)
+    base = extracted.domain or (labels[0] if labels else "")
+    tld = extracted.suffix.rsplit(".", 1)[-1] if extracted.suffix else ""
     return host, base, tld, labels
+
+
+def _registrable_domain(host: str) -> str:
+    extracted = _TLD_EXTRACT(host)
+    return extracted.top_domain_under_public_suffix or host
 
 
 def detect_typosquatting(domain: str):
@@ -170,11 +194,13 @@ def check_domain_age(domain):
 def check_brand_impersonation(url, domain):
     """Check if URL impersonates known brands"""
     url_lower = url.lower()
-    domain_lower = domain.lower().split(":")[0]
+    domain_lower, base_label, _, _ = _extract_host_and_base(domain)
+    bank_brands = BANK_DOMAIN_ALLOWLIST.get(_registrable_domain(domain_lower), set())
     detected_brands = []
-    _, base_label, _, _ = _extract_host_and_base(domain_lower)
 
     for brand in BRAND_KEYWORDS:
+        if brand in bank_brands:
+            continue
         if brand in url_lower and brand != base_label:
             # Brand mention in URL but primary domain label is different.
             if brand not in base_label:
@@ -199,12 +225,19 @@ def ai_classify_url(url):
 
         if response.status_code == 200:
             result = response.json()
-            if isinstance(result, list) and len(result) > 0:
-                predictions = result[0]
-                # Get highest confidence label
-                best = max(predictions, key=lambda x: x["score"])
-                label = best["label"].upper()
-                confidence = round(best["score"] * 100, 1)
+            if isinstance(result, list) and result:
+                predictions = result[0] if isinstance(result[0], list) else result
+                if not all(isinstance(item, dict) and "score" in item for item in predictions):
+                    return None, "Unexpected model response format"
+                best = max(predictions, key=lambda item: float(item["score"]))
+                label = str(best.get("label", "")).upper()
+                if label in {"BENIGN", "SAFE", "LEGITIMATE"}:
+                    label = "SAFE"
+                elif label in {"PHISHING", "MALICIOUS"}:
+                    label = "PHISHING"
+                else:
+                    return None, f"Unexpected model label: {label or 'missing'}"
+                confidence = round(float(best["score"]) * 100, 1)
                 return label, confidence
         elif response.status_code == 503:
             return None, "Model loading, please retry"
@@ -217,7 +250,7 @@ def ai_classify_url(url):
 def classify_url(url: str):
     """Main classification function"""
     parsed = urlparse(url)
-    domain = parsed.netloc.lower()
+    domain = (parsed.hostname or "").lower()
     if domain.startswith("www."):
         domain = domain[4:]
     host, base_label, tld, labels = _extract_host_and_base(domain)

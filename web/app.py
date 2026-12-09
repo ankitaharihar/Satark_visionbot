@@ -30,7 +30,7 @@ CORS(app)
 
 def _compute_final_result(url: str):
     result = classify_url(url)
-    domain = urlparse(url).netloc.lower().replace("www.", "")
+    domain = urlparse(url).hostname or ""
     threat_intel = check_threat_intel(url, domain)
 
     final_score = min(100, int(result.get("risk_score", 0)) + int(threat_intel.get("risk_score", 0)))

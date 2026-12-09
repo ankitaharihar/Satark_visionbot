@@ -79,6 +79,7 @@ Thumbs.db
 logs/
 analysis_logs.json
 phishing_bot.db
+*.db
 
 # Backup files
 *.bak

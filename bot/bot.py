@@ -24,6 +24,7 @@ from common.bot_enhancements import (
     init_analysis_db,
     save_analysis_log_sqlite,
     get_user_stats,
+    help_command,
 )
 
 # ------------------ ENV SETUP ------------------
@@ -80,7 +81,7 @@ async def analyze_url_message(update: telegram.Update, context):
     for url in urls:
         try:
             result = classify_url(url)
-            domain = urlparse(url).netloc.lower().replace("www.", "")
+            domain = urlparse(url).hostname or ""
 
             threat_intel = check_threat_intel(url, domain)
             final_score = min(100, result['risk_score'] + threat_intel['risk_score'])
@@ -181,6 +182,7 @@ def main():
     application = Application.builder().token(TELEGRAM_TOKEN).build()
 
     application.add_handler(CommandHandler("start", start_command))
+    application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("stats", stats_command))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, analyze_url_message)

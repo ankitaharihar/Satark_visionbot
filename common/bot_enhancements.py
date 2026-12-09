@@ -392,20 +392,20 @@ class RateLimiter:
 async def help_command(update, context):
     """Enhanced help command"""
     help_text = """
-🔒 **Phishing Detection Bot Help**
+🔒 *Phishing Detection Bot Help*
 
-**Commands:**
+*Commands:*
 /start - Initialize the bot
 /help - Show this help message
 /stats - Show your usage statistics
 /about - About this bot
 
-**How to use:**
+*How to use:*
 1. Send any URL to get security analysis
 2. Bot will analyze SSL, domain, DNS, and structure
 3. You'll receive a detailed security report
 
-**Features:**
+*Features:*
 🔐 SSL Certificate Validation
 📋 Domain Age & Registration Analysis  
 🌐 DNS Security Record Checks
@@ -413,7 +413,7 @@ async def help_command(update, context):
 🎯 Brand Impersonation Detection
 📊 Risk Scoring (0-100)
 
-**Security Tips:**
+*Security Tips:*
 • Always verify URLs before clicking
 • Look for https:// and valid certificates
 • Be suspicious of urgent/threatening messages
@@ -421,7 +421,7 @@ async def help_command(update, context):
 
 For support: Contact @yourusername
     """
-    await update.message.reply_text(help_text)
+    await update.message.reply_text(help_text, parse_mode="Markdown")
 
 async def stats_command(update, context):
     """Show user statistics"""

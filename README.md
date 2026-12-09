@@ -90,7 +90,10 @@ python bot/bot.py
 Create a `.env` file with your configuration:
 
 ```env
-TELEGRAM_TOKEN=your_bot_token_here
+TELEGRAM_TOKEN=
+HF_TOKEN=
+VT_API_KEY=
+THREAT_DB_PATH=analysis_logs.db
 MAX_REQUESTS_PER_MINUTE=10
 LOG_LEVEL=INFO
 ```
@@ -101,6 +104,10 @@ LOG_LEVEL=INFO
 - `/help` - Show help information
 - `/stats` - Display usage statistics
 - `/about` - About the bot
+
+### **Detector smoke test**
+
+Run `python bot/test_detector.py` to evaluate the detector against 10 well-known legitimate-domain fixtures and 10 reserved-domain phishing-pattern fixtures. The reported false-positive rate is only for this small, deterministic fixture set; it is not a production accuracy estimate. Network-dependent SSL, WHOIS, and AI checks are stubbed for repeatability.
 
 ## 📱 **Usage**
 
