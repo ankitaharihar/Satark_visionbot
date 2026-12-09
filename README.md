@@ -8,31 +8,29 @@
 
 ## 🎯 **Project Overview**
 
-Satark Vision Bot is an advanced Telegram bot designed to protect users from phishing attacks by analyzing URLs in real-time. It performs comprehensive security checks including SSL certificate validation, domain analysis, DNS security records verification, and brand impersonation detection.
+Satark Vision Bot analyzes URLs for phishing indicators using a local BERT model, URL heuristics, SSL checks, domain registration data, and optional VirusTotal threat intelligence.
 
 ## ✨ **Key Features**
 
 ### 🔐 **Multi-Layer Security Analysis**
 
 - **SSL Certificate Validation** - Checks certificate validity, expiration, and issuer
-- **WHOIS Domain Analysis** - Analyzes domain age, registrar, and privacy settings
-- **DNS Security Records** - Verifies MX, SPF, DMARC, and CAA records
+- **Domain Registration Age** - Uses RDAP registration events when available
 - **URL Structure Analysis** - Detects suspicious patterns and malicious indicators
 - **Brand Impersonation Detection** - Identifies fake websites mimicking popular brands
+- **Local BERT Classification** - Runs `ealvaradob/bert-finetuned-phishing` locally with PyTorch and Transformers
 
 ### 📊 **Advanced Risk Assessment**
 
 - **Risk Scoring System** (0-100) with detailed explanations
-- **Five Risk Levels**: Safe, Low Risk, Medium Risk, High Risk, Critical
+- **Three Verdicts**: SAFE, SUSPICIOUS, and PHISHING
 - **Comprehensive Reports** with actionable recommendations
-- **Real-time Analysis** with fast response times
 
 ### 🛡️ **Security Features**
 
-- **Rate Limiting** to prevent abuse
-- **Logging System** for monitoring and analysis
 - **Environment Variable Support** for secure configuration
-- **No External API Dependencies** for core functionality (optional APIs supported)
+- **Optional VirusTotal Lookup** when `VT_API_KEY` is configured
+- **Local Analysis** after the model is downloaded and cached
 
 ## 🚀 **Quick Start**
 
@@ -74,7 +72,7 @@ pip install -r requirements.txt
 ```bash
 # Copy template and edit
 cp .env.template .env
-# Edit .env with your bot token
+# Set TELEGRAM_TOKEN in .env
 ```
 
 5. **Run the bot:**
@@ -82,6 +80,8 @@ cp .env.template .env
 ```bash
 python bot/bot.py
 ```
+
+On the first start, the bot downloads and loads the BERT model before polling begins. Allow a few minutes for this initial setup; later starts use the local cache.
 
 ## 🔧 **Configuration**
 
@@ -91,11 +91,8 @@ Create a `.env` file with your configuration:
 
 ```env
 TELEGRAM_TOKEN=
-HF_TOKEN=
 VT_API_KEY=
 THREAT_DB_PATH=analysis_logs.db
-MAX_REQUESTS_PER_MINUTE=10
-LOG_LEVEL=INFO
 ```
 
 ### **Bot Commands**
@@ -103,11 +100,10 @@ LOG_LEVEL=INFO
 - `/start` - Initialize the bot
 - `/help` - Show help information
 - `/stats` - Display usage statistics
-- `/about` - About the bot
 
 ### **Detector smoke test**
 
-Run `python bot/test_detector.py` to evaluate the detector against 10 well-known legitimate-domain fixtures and 10 reserved-domain phishing-pattern fixtures. The reported false-positive rate is only for this small, deterministic fixture set; it is not a production accuracy estimate. Network-dependent SSL, WHOIS, and AI checks are stubbed for repeatability.
+Run `python bot/test_detector.py` to evaluate the detector against 10 legitimate-domain fixtures and 10 reserved-domain phishing-pattern fixtures. The reported false-positive rate is only for this small, deterministic fixture set; it is not a production accuracy estimate. Network-dependent SSL, RDAP, and model inference are stubbed for repeatability.
 
 ## 📱 **Usage**
 
@@ -150,31 +146,19 @@ Content-Type: application/json
 4. Select `extension` folder
 5. Keep `python web/app.py` running, then use the extension popup
 
-### **Example Analysis Output:**
+### **Example Analysis Output**
 
 ```
-🔒 SECURITY ANALYSIS REPORT
+🚨 PHISHING
+🔐 Risk Score: 85%
+🌐 Domain: suspicious-site.example
 
-🔴 Risk Level: HIGH_RISK
-📊 Risk Score: 85/100
+AI Model:
+• AI Model (BERT, local): PHISHING (99%)
 
-URL: https://suspicious-site.com
-
-⚠️ HIGH CAUTION ADVISED:
-• Avoid clicking this link
-• Verify the source independently
-• Use official websites instead
-
-SSL Certificate Analysis:
-- Status: Self-signed certificate
-- WARNING: Untrusted issuer
-
-Domain Analysis:
-- Age: 3 days (Very new domain)
-- Registrar: Privacy Protected
-
-Brand Impersonation Detected:
-- Brands: paypal, microsoft
+Threat Intelligence:
+• Malicious: No
+• Sources: None
 ```
 
 ## 🧪 **Testing**
@@ -196,27 +180,25 @@ https://192.168.1.1/secure/update
 
 ### **Risk Factors Analyzed:**
 
-- Domain age and registration details
+- Domain registration age when RDAP data is available
 - SSL certificate validity and issuer
-- DNS security record presence
 - URL structure and patterns
 - Brand impersonation indicators
 - Suspicious keywords and TLDs
+- Local BERT model classification
+- Optional VirusTotal reputation
 
 ### **Risk Levels:**
 
-- **✅ SAFE (0-24)**: URL passed all security checks
-- **💡 LOW_RISK (25-49)**: Minor concerns detected
-- **🔶 MEDIUM_RISK (50-74)**: Several risk factors present
-- **🔴 HIGH_RISK (75-99)**: Multiple red flags detected
-- **🚨 CRITICAL (100)**: Extreme danger - likely phishing
+- **✅ SAFE (0-39)**: Lower risk score
+- **⚠️ SUSPICIOUS (40-69)**: Requires caution
+- **🚨 PHISHING (70-100)**: High risk score or confirmed threat intelligence
 
 ## 🔒 **Security & Privacy**
 
-- **No URL Storage**: URLs are analyzed in real-time and not permanently stored
-- **Privacy Protection**: User data is handled according to privacy best practices
-- **Rate Limiting**: Prevents abuse and ensures fair usage
-- **Secure Configuration**: Environment variables for sensitive data
+- URL analysis history and user IDs are stored in the local SQLite database (`analysis_logs.db` by default).
+- Keep `.env` and the analysis database private; `.env` is excluded from Git.
+- VirusTotal lookups send submitted URLs to VirusTotal when `VT_API_KEY` is configured.
 
 ## 🛠️ **Development**
 
@@ -226,7 +208,7 @@ https://192.168.1.1/secure/update
 Satark_visionbot/
 ├── bot/
 │   ├── bot.py            # Telegram bot entrypoint
-│   └── config.py         # Bot-specific config
+│   └── test_detector.py  # Detector fixtures and tests
 ├── web/
 │   ├── app.py            # Flask API + web UI entrypoint
 │   ├── templates/        # Web templates
@@ -234,7 +216,9 @@ Satark_visionbot/
 ├── extension/            # Chrome extension files
 ├── common/
 │   ├── bot_enhancements.py
-│   └── ai_model/         # Shared AI detection modules
+│   └── ai_model/
+│       ├── local_bert.py # Local BERT inference
+│       └── phishing_detector.py
 ├── requirements.txt
 └── README.md
 ```
@@ -248,10 +232,7 @@ Satark_visionbot/
 
 ## 📈 **Performance**
 
-- **Response Time**: < 5 seconds for most URLs
-- **Accuracy**: High precision with low false positives
-- **Throughput**: Handles multiple concurrent analyses
-- **Resource Usage**: Lightweight with minimal dependencies
+The first model load downloads the BERT weights. Subsequent inferences use the cached model; latency depends on the machine and CPU.
 
 ## 🤝 **Contributing**
 
@@ -274,9 +255,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 **Acknowledgments**
 
 - **python-telegram-bot** library for Telegram integration
-- **python-whois** for domain analysis
-- **dnspython** for DNS lookups
-- **cryptography** for SSL analysis
+- **Hugging Face Transformers** and **PyTorch** for local model inference
+- **tldextract** for public-suffix-aware domain parsing
+- **Hugging Face** for the phishing BERT model
 
 ## 📞 **Support**
 
@@ -286,7 +267,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🔮 **Roadmap**
 
-- [ ] Machine Learning integration for better detection
+- [ ] Expand and evaluate the labeled URL test corpus
 - [ ] Web dashboard for analytics
 - [ ] Multi-language support
 - [ ] Integration with threat intelligence feeds

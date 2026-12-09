@@ -168,6 +168,13 @@ async def error_handler(update, context):
             "⚠️ Something went wrong. Please try again."
         )
 
+
+async def unknown_command(update, context):
+    await update.message.reply_text(
+        "❓ Unknown command. Use /help to see available commands."
+    )
+
+
 # ------------------ MAIN ------------------
 
 def main():
@@ -185,6 +192,7 @@ def main():
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, analyze_url_message)
     )
+    application.add_handler(MessageHandler(filters.COMMAND, unknown_command))
     application.add_error_handler(error_handler)
 
     print("✅ Bot is running")

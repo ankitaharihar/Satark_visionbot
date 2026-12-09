@@ -1,8 +1,10 @@
+import importlib.util
+import os
 import sys
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -15,6 +17,15 @@ from common.ai_model.phishing_detector import (
     detect_typosquatting,
 )
 from common.ai_model.local_bert import classify_with_local_bert
+
+with patch.dict(os.environ, {"TELEGRAM_TOKEN": "test-token"}):
+    bot_spec = importlib.util.spec_from_file_location(
+        "satark_bot", ROOT_DIR / "bot" / "bot.py"
+    )
+    bot_module = importlib.util.module_from_spec(bot_spec)
+    bot_spec.loader.exec_module(bot_module)
+    stats_command = bot_module.stats_command
+    unknown_command = bot_module.unknown_command
 
 
 SAFE_URLS = [
@@ -66,13 +77,8 @@ class DetectorDomainTests(unittest.TestCase):
 
     def test_dataset_false_positive_rate(self):
         neutral_ssl = {"valid": True, "risk_score": 0, "reason": None}
-        neutral_llm = {
-            "label": None,
-            "confidence": None,
-            "error": None,
-            "model_votes": [],
-            "ensemble_strength": 0,
-        }
+
+        # Mock network/model calls so the test is fast and works offline.
         with ExitStack() as stack:
             stack.enter_context(patch(
                 "common.ai_model.phishing_detector.check_ssl",
@@ -85,10 +91,6 @@ class DetectorDomainTests(unittest.TestCase):
             stack.enter_context(patch(
                 "common.ai_model.phishing_detector.ai_classify_url",
                 return_value=(None, None),
-            ))
-            stack.enter_context(patch(
-                "common.ai_model.phishing_detector.analyze_url_with_llm",
-                return_value=neutral_llm,
             ))
             safe_results = [classify_url(url) for url in SAFE_URLS]
             fake_results = [classify_url(url) for url in PHISHING_URLS]
@@ -123,6 +125,33 @@ class DetectorDomainTests(unittest.TestCase):
                         classify_with_local_bert("https://example.invalid/"),
                         (expected_label, 99.0),
                     )
+
+
+class BotCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stats_command_replies_with_user_statistics(self):
+        update = Mock()
+        update.effective_user.id = 42
+        update.message.reply_text = AsyncMock()
+        stats = {
+            "total_urls": 3,
+            "last_analysis": "2026-12-09",
+            "average_risk": 40.0,
+            "most_common_verdict": "SUSPICIOUS",
+        }
+        with patch.object(bot_module, "get_user_stats", return_value=stats):
+            await stats_command(update, None)
+
+        reply = update.message.reply_text.await_args.args[0]
+        self.assertIn("URLs Analyzed: 3", reply)
+        self.assertIn("Most Common Verdict: SUSPICIOUS", reply)
+
+    async def test_unknown_command_replies_with_help_hint(self):
+        update = Mock()
+        update.message.reply_text = AsyncMock()
+        await unknown_command(update, None)
+        update.message.reply_text.assert_awaited_once_with(
+            "❓ Unknown command. Use /help to see available commands."
+        )
 
 
 if __name__ == "__main__":
