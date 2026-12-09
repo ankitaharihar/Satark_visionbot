@@ -163,6 +163,7 @@ async def analyze_url_message(update: telegram.Update, context):
 # ------------------ ERROR HANDLER ------------------
 
 async def error_handler(update, context):
+    print(f"❌ Error: {context.error!r}")
     if update and update.effective_message:
         await update.effective_message.reply_text(
             "⚠️ Something went wrong. Please try again."

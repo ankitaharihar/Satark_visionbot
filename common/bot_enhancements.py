@@ -261,7 +261,7 @@ async def help_command(update, context):
 • Be suspicious of urgent/threatening messages
 • When in doubt, visit official websites directly
 
-For support: https://github.com/ankitaharihar/Satark_visionbot
+For support: https://github.com/ankitaharihar/Satark\\_visionbot
     """
     await update.message.reply_text(help_text, parse_mode="Markdown")
 
