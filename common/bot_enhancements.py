@@ -80,6 +80,12 @@ def check_threat_intel(url: str, domain: str) -> Dict:
                         f"VirusTotal detections: malicious={malicious}, suspicious={suspicious}"
                     )
                     intel['risk_score'] += min(50, malicious * 8 + suspicious * 5)
+                elif stats:
+                    total = sum(int(value or 0) for value in stats.values())
+                    if total:
+                        intel['details'].append(
+                            f"VirusTotal: 0/{total} engines flagged this URL"
+                        )
             elif vt_response.status_code in [401, 403]:
                 intel['details'].append('VirusTotal auth failed (check VT_API_KEY)')
             elif vt_response.status_code == 404:

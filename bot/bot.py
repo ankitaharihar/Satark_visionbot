@@ -72,7 +72,7 @@ async def stats_command(update: telegram.Update, context):
 async def analyze_url_message(update: telegram.Update, context):
     user_id = update.effective_user.id
     text = update.message.text
-    urls = re.findall(r'(https?://[^\s]+)', text)
+    urls = [u.rstrip('.,;:!?)]}>\'"') for u in re.findall(r'(https?://[^\s]+)', text)]
 
     if not urls:
         await update.message.reply_text(

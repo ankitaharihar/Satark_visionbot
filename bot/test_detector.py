@@ -17,6 +17,8 @@ from common.ai_model.phishing_detector import (
     detect_typosquatting,
 )
 from common.ai_model.local_bert import classify_with_local_bert
+from common.bot_enhancements import check_threat_intel
+from web.app import app as web_app
 
 with patch.dict(os.environ, {"TELEGRAM_TOKEN": "test-token"}):
     bot_spec = importlib.util.spec_from_file_location(
@@ -128,6 +130,33 @@ class DetectorDomainTests(unittest.TestCase):
 
 
 class BotCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_analysis_strips_trailing_punctuation(self):
+        update = Mock()
+        update.effective_user.id = 42
+        update.message.text = "Please check https://www.google.com."
+        update.message.reply_text = AsyncMock()
+        result = {
+            "risk_score": 0,
+            "verdict": "SAFE",
+            "reasons": [],
+            "ai_label": "SAFE",
+            "ai_confidence": 99.0,
+            "llm_label": None,
+            "llm_confidence": None,
+        }
+        threat_intel = {
+            "is_malicious": False,
+            "risk_score": 0,
+            "sources": [],
+            "details": [],
+        }
+        with patch.object(bot_module, "classify_url", return_value=result) as classify, \
+                patch.object(bot_module, "check_threat_intel", return_value=threat_intel), \
+                patch.object(bot_module, "save_analysis_log_sqlite"):
+            await bot_module.analyze_url_message(update, None)
+
+        classify.assert_called_once_with("https://www.google.com")
+
     async def test_stats_command_replies_with_user_statistics(self):
         update = Mock()
         update.effective_user.id = 42
@@ -152,6 +181,73 @@ class BotCommandTests(unittest.IsolatedAsyncioTestCase):
         update.message.reply_text.assert_awaited_once_with(
             "❓ Unknown command. Use /help to see available commands."
         )
+
+
+class WebAndThreatIntelTests(unittest.TestCase):
+    def test_api_strips_trailing_sentence_punctuation(self):
+        response_data = {
+            "final_score": 0,
+            "final_verdict": "SAFE",
+            "model_result": {
+                "ai_label": None,
+                "ai_confidence": None,
+                "llm_label": None,
+                "llm_confidence": None,
+                "reasons": [],
+            },
+            "threat_intel": {"sources": []},
+        }
+        client = web_app.test_client()
+        with patch("web.app._compute_final_result", return_value=response_data) as analyze, \
+                patch("web.app.save_analysis_log_sqlite"):
+            response = client.post(
+                "/api/analyze",
+                json={"url": "https://www.google.com."},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        analyze.assert_called_once_with("https://www.google.com")
+
+    def test_virustotal_clean_result_reports_engine_count(self):
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            "data": {
+                "attributes": {
+                    "last_analysis_stats": {
+                        "malicious": 0,
+                        "suspicious": 0,
+                        "harmless": 70,
+                        "undetected": 24,
+                    }
+                }
+            }
+        }
+        with patch("common.bot_enhancements.VT_API_KEY", "test-key"), \
+                patch("common.bot_enhancements.check_blacklists", return_value={
+                    "is_blacklisted": False,
+                    "blacklist_sources": [],
+                    "risk_score": 0,
+                }), \
+                patch("common.bot_enhancements.requests.get", return_value=response):
+            result = check_threat_intel("https://oneinch.fun/", "oneinch.fun")
+
+        self.assertIn("VirusTotal: 0/94 engines flagged this URL", result["details"])
+
+    def test_virustotal_without_stats_does_not_claim_clean_result(self):
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"data": {"attributes": {}}}
+        with patch("common.bot_enhancements.VT_API_KEY", "test-key"), \
+                patch("common.bot_enhancements.check_blacklists", return_value={
+                    "is_blacklisted": False,
+                    "blacklist_sources": [],
+                    "risk_score": 0,
+                }), \
+                patch("common.bot_enhancements.requests.get", return_value=response):
+            result = check_threat_intel("https://oneinch.fun/", "oneinch.fun")
+
+        self.assertFalse(any("engines flagged" in detail for detail in result["details"]))
 
 
 if __name__ == "__main__":

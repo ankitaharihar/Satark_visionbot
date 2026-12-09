@@ -68,6 +68,7 @@ def health():
 def analyze_url_api():
     payload = request.get_json(silent=True) or {}
     url = str(payload.get("url", "")).strip()
+    url = url.rstrip('.,;:!?)]}>\'"')
 
     if not re.match(r"^https?://", url, flags=re.IGNORECASE):
         return jsonify({"ok": False, "error": "Please provide a valid URL starting with http:// or https://"}), 400
