@@ -4,6 +4,6 @@ requests>=2.28.0
 python-dotenv>=0.19.0
 tldextract>=5.1.2,<6.0
 torch>=2.2,<3
-transformers>=4.34,<5
+transformers>=5.0,<6
 Flask>=3.0.0
 Flask-Cors>=4.0.0
