@@ -1,280 +1,259 @@
-# 🔒 Satark Vision Bot - Advanced Telegram Phishing Detection..
+# 🔒 Satark Vision: Telegram Phishing URL Detector
 
-> A comprehensive Telegram bot for real-time phishing URL detection and security analysis
+> Send a link to a Telegram bot and get a phishing verdict with a risk score and the reasons behind it. The bot combines a **locally served BERT model**, URL heuristics, SSL and domain-age checks, and **VirusTotal** threat intelligence.
 
-[![Python Version](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://python.org)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-Bot-blue.svg)](https://telegram.org)
+[![Telegram](https://img.shields.io/badge/Telegram-@Satark__visionbot-2CA5E0.svg)](https://t.me/Satark_visionbot)
+[![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen.svg)](bot/test_detector.py)
 
-## 🎯 **Project Overview**
+---
 
-Satark Vision Bot analyzes URLs for phishing indicators using a local BERT model, URL heuristics, SSL checks, domain registration data, and optional VirusTotal threat intelligence.
+## 🎬 Demo
 
-## ✨ **Key Features**
+<!-- VIDEO: on github.com, edit this file and drag-and-drop Satark_Vision_Demo.mp4 onto this line -->
 
-### 🔐 **Multi-Layer Security Analysis**
+| `/start` | Legit site → **SAFE** |
+|---|---|
+| ![Bot start](docs/screenshots/01-start.jpg) | ![google.com is SAFE](docs/screenshots/02-safe-google.jpg) |
+| **Fake PayPal → PHISHING** | **New scam domain → SUSPICIOUS** |
+| ![paypa1 phishing](docs/screenshots/03-phishing-paypa1.jpg) | ![oneinch.fun suspicious](docs/screenshots/04-suspicious-oneinch.jpg) |
 
-- **SSL Certificate Validation** - Checks certificate validity, expiration, and issuer
-- **Domain Registration Age** - Uses RDAP registration events when available
-- **URL Structure Analysis** - Detects suspicious patterns and malicious indicators
-- **Brand Impersonation Detection** - Identifies fake websites mimicking popular brands
-- **Local BERT Classification** - Runs `ealvaradob/bert-finetuned-phishing` locally with PyTorch and Transformers
+### Why combine several signals?
 
-### 📊 **Advanced Risk Assessment**
+The `oneinch.fun` example (bottom right) shows the reason for the design. **VirusTotal reported 0/97 engines flagged it**, because new scam domains are not on blocklists yet. The local BERT model still classified it as **phishing (95.6%)**, so the bot marked it SUSPICIOUS. Blocklists only catch known threats. ML and URL patterns are needed for new ones.
 
-- **Risk Scoring System** (0-100) with detailed explanations
-- **Three Verdicts**: SAFE, SUSPICIOUS, and PHISHING
-- **Comprehensive Reports** with actionable recommendations
+---
 
-### 🛡️ **Security Features**
+## ✨ Features
 
-- **Environment Variable Support** for secure configuration
-- **Optional VirusTotal Lookup** when `VT_API_KEY` is configured
-- **Local Analysis** after the model is downloaded and cached
+- **Local BERT classifier:** runs [`ealvaradob/bert-finetuned-phishing`](https://huggingface.co/ealvaradob/bert-finetuned-phishing) on CPU with PyTorch and Transformers. It needs no paid API and keeps working when the Hugging Face API is unavailable.
+- **URL heuristics:** checks for an IP address used as the host, link shorteners, suspicious TLDs (`.xyz`, `.tk`, …), punycode, many subdomains, long URLs and phishing keywords.
+- **Brand impersonation and typosquatting:** flags domains such as `githube.com`, using edit distance against known brands.
+- **Public-suffix-aware parsing:** uses `tldextract` so domains like `sbi.co.in` and `hdfcbank.com` are parsed correctly and not flagged as fake.
+- **SSL certificate check:** checks validity, expiry and self-signed certificates.
+- **Domain age through RDAP:** fetches the registration date over HTTPS, which works on networks that block WHOIS port 43. Results are cached for 24 hours.
+- **VirusTotal (optional):** shows the result as "0/93 engines flagged this URL" when the key is set.
+- **Explainable output:** every verdict lists the reasons and their score contributions.
+- **Fast and non-blocking:** independent checks run in parallel, network timeouts are 5 seconds, and analysis runs off the Telegram event loop.
+- **Robust input:** strips trailing punctuation (`https://site.com.` and `(https://site.com)` both work), and unknown commands get a helpful reply.
+- **Web app, REST API and Chrome extension** that use the same detection engine.
 
-## 🚀 **Quick Start**
+---
 
-### **Prerequisites**
+## ⚙️ How It Works
 
-- Python 3.9 or higher
-- Telegram Bot Token (from @BotFather)
-- Windows/Linux/macOS
+```mermaid
+flowchart LR
+    U[User sends URL] --> C[Clean URL<br/>strip punctuation]
+    C --> P{Run in parallel}
+    P --> H[URL heuristics<br/>+ brand checks]
+    P --> S[SSL check]
+    P --> R[RDAP domain age<br/>24h cache]
+    P --> B[Local BERT model]
+    P --> V[VirusTotal]
+    H & S & R & B & V --> SC[Risk score 0-100]
+    SC --> O[SAFE / SUSPICIOUS / PHISHING<br/>+ reasons]
+```
 
-### **Installation**
+| Score | Verdict | Meaning |
+|---|---|---|
+| 0–39 | ✅ SAFE | No strong phishing signals |
+| 40–69 | ⚠️ SUSPICIOUS | Verify the source before opening |
+| 70–100 | 🚨 PHISHING | Do not open. Also triggered when VirusTotal flags the URL |
 
-1. **Clone the repository:**
+The BERT model adds up to +45 risk when it predicts phishing and lowers the score slightly when it predicts safe. No single heuristic decides the verdict on its own.
+
+---
+
+## 🚀 Setup (Build Your Own)
+
+### Requirements
+
+- Python **3.10+**
+- About **3 GB free RAM** (the BERT model is ~1.34 GB) and ~2 GB of disk space
+- A Telegram account
+- Windows, Linux or macOS. No GPU is needed.
+
+### 1. Get a Telegram bot token
+
+1. In Telegram, open **@BotFather** and send `/newbot`
+2. Choose a name and a username ending in `bot`
+3. Copy the token BotFather gives you. Tap the token to copy it, so the message timestamp doesn't get copied along with it.
+
+### 2. Clone and install
 
 ```bash
 git clone https://github.com/ankitaharihar/Satark_visionbot.git
 cd Satark_visionbot
-```
 
-2. **Set up virtual environment:**
-
-```bash
 python -m venv .venv
-
 # Windows
 .venv\Scripts\activate
-
-# Linux/macOS
+# Linux / macOS
 source .venv/bin/activate
-```
 
-3. **Install dependencies:**
-
-```bash
+# CPU-only PyTorch (smaller download, no GPU needed)
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
-4. **Configure environment variables:**
+### 3. Configure secrets
 
 ```bash
-# Copy template and edit
+# Windows
+copy .env.template .env
+# Linux / macOS
 cp .env.template .env
-# Set TELEGRAM_TOKEN in .env
 ```
 
-5. **Run the bot:**
+Edit `.env`:
+
+```env
+TELEGRAM_TOKEN=123456789:your-token-from-botfather
+VT_API_KEY=                      # optional, see below
+THREAT_DB_PATH=analysis_logs.db
+```
+
+Rules: no spaces around `=`, no quotes, and no extra text after the value. `.env` is git-ignored, so never commit it.
+
+**Optional VirusTotal key (free):** sign up at [virustotal.com](https://www.virustotal.com), then go to profile → **API key**. The free Public API allows 4 requests per minute and 500 per day, for non-commercial use only.
+
+### 4. Run
 
 ```bash
 python bot/bot.py
 ```
 
-On the first start, the bot downloads and loads the BERT model before polling begins. Allow a few minutes for this initial setup; later starts use the local cache.
+On the first run, the BERT model (~1.34 GB) downloads to the Hugging Face cache, which takes a few minutes. Later starts load it from disk in ~15–30 seconds. When you see `✅ Bot is running`, open your bot in Telegram and send `/start`.
 
-## 🔧 **Configuration**
+> On Windows you may see a "symlinks not supported" warning from Hugging Face. It is harmless. Add `HF_HUB_DISABLE_SYMLINKS_WARNING=1` to `.env` to hide it.
 
-### **Environment Variables**
+### Bot commands
 
-Create a `.env` file with your configuration:
+| Command | Description |
+|---|---|
+| `/start` | Introduction |
+| `/help` | Commands, features and safety tips |
+| `/stats` | Your analysis history (count, average risk, most common verdict) |
+| *any URL* | Full security analysis |
 
-```env
-TELEGRAM_TOKEN=
-VT_API_KEY=
-THREAT_DB_PATH=analysis_logs.db
-```
+---
 
-### **Bot Commands**
-
-- `/start` - Initialize the bot
-- `/help` - Show help information
-- `/stats` - Display usage statistics
-
-### **Detector smoke test**
-
-Run `python bot/test_detector.py` to evaluate the detector against 10 legitimate-domain fixtures and 10 reserved-domain phishing-pattern fixtures. The reported false-positive rate is only for this small, deterministic fixture set; it is not a production accuracy estimate. Network-dependent SSL, RDAP, and model inference are stubbed for repeatability.
-
-## 📱 **Usage**
-
-1. **Start a conversation** with your bot on Telegram
-2. **Send any URL** to get security analysis
-3. **Receive detailed report** with risk assessment and recommendations
-
-## 🌐 **Web App + Browser Extension**
-
-You can now use the same detection engine in a local web app and a Chrome extension.
-
-### **Run Web App/API**
+## 🌐 Web App, API and Chrome Extension
 
 ```bash
-# from project root
-python web/app.py
+python web/app.py        # serves http://127.0.0.1:8000
 ```
 
-Open in browser:
-
-```text
-http://127.0.0.1:8000
-```
-
-### **API Endpoint**
-
-```text
+```http
 POST /api/analyze
 Content-Type: application/json
-{
-	"url": "https://example.com"
-}
+
+{ "url": "https://example.com" }
 ```
 
-### **Load Chrome Extension**
+**Chrome extension:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select the `extension/` folder. Keep `web/app.py` running while you use it.
 
-1. Open `chrome://extensions`
-2. Turn on **Developer mode**
-3. Click **Load unpacked**
-4. Select `extension` folder
-5. Keep `python web/app.py` running, then use the extension popup
+---
 
-### **Example Analysis Output**
-
-```
-🚨 PHISHING
-🔐 Risk Score: 85%
-🌐 Domain: suspicious-site.example
-
-AI Model:
-• AI Model (BERT, local): PHISHING (99%)
-
-Threat Intelligence:
-• Malicious: No
-• Sources: None
-```
-
-## 🧪 **Testing**
-
-Test the bot with various URLs:
+## 🧪 Testing
 
 ```bash
-# Safe URL
-https://google.com
-
-# Suspicious patterns
-https://paypal-security-update.suspicious-domain.tk/login
-
-# IP-based URL
-https://192.168.1.1/secure/update
+python bot/test_detector.py
 ```
 
-## 📊 **Risk Assessment Criteria**
+The 12 unit tests run offline in under a second. Network calls and the model are mocked. They cover:
 
-### **Risk Factors Analyzed:**
+- Domain parsing for multi-part suffixes (`.co.in`, `.co.uk`) and the Indian bank allowlist
+- A fixture set of 10 legitimate and 10 phishing-pattern URLs: **0/10 false positives, 0/10 false negatives**
+- BERT label normalization (`benign` → SAFE, `phishing` → PHISHING)
+- The RDAP cache, parallel execution, and trailing-punctuation cleanup (bot and API)
+- `/stats`, unknown-command replies, and VirusTotal clean and no-data cases
 
-- Domain registration age when RDAP data is available
-- SSL certificate validity and issuer
-- URL structure and patterns
-- Brand impersonation indicators
-- Suspicious keywords and TLDs
-- Local BERT model classification
-- Optional VirusTotal reputation
+> The fixture set is small and hand-picked. It is a regression check, not a production accuracy estimate.
 
-### **Risk Levels:**
+---
 
-- **✅ SAFE (0-39)**: Lower risk score
-- **⚠️ SUSPICIOUS (40-69)**: Requires caution
-- **🚨 PHISHING (70-100)**: High risk score or confirmed threat intelligence
+## 🛠️ Engineering Log: Problems Found and Fixed
 
-## 🔒 **Security & Privacy**
+| Problem | Root cause | Fix |
+|---|---|---|
+| Real bank sites (`sbi.co.in`, `hdfcbank.com`) flagged as impersonation | Naive "last two labels" domain parsing, which read `co.in` as the domain | Public-suffix parsing with `tldextract` plus a bank-domain allowlist |
+| AI layer silently returned nothing | Hugging Face retired `api-inference.huggingface.co`, and the free tier then returned **402 Payment Required** | Serve BERT **locally on CPU**: no API cost and no external dependency |
+| `WHOIS lookup failed` on every domain, adding risk | WHOIS uses port 43, which many networks block | Switched to **RDAP over HTTPS**. A failed lookup adds 0 risk (a network problem is not the website's fault) |
+| `google.com.` flagged as invalid SSL | A trailing `.` from the sentence was kept in the hostname | Strip trailing punctuation from URLs in the bot and the API |
+| One slow website could stall the bot for 25+ seconds | Blocking network calls ran in sequence inside an async handler | `asyncio.to_thread` and parallel checks, 5-second timeouts and an RDAP cache. **Measured:** requests now take ~1–6 s, limited by the slowest single check (was up to 25+ s). See [Profiling](#-profiling) |
+| `/help` crashed with a generic error | An underscore in a URL broke Telegram Markdown, and the error handler hid the real exception | Escaped the Markdown, and the error handler now logs the real error |
+| A clean VirusTotal result showed nothing | Only detections were reported | The reply now shows "0/N engines flagged this URL" |
+| Leaked secret risk | A token was hard-coded in the source | Token revoked. Secrets now live only in `.env` (git-ignored), with `.env.template` committed instead |
 
-- URL analysis history and user IDs are stored in the local SQLite database (`analysis_logs.db` by default).
-- Keep `.env` and the analysis database private; `.env` is excluded from Git.
-- VirusTotal lookups send submitted URLs to VirusTotal when `VT_API_KEY` is configured.
+### ⏱ Profiling
 
-## 🛠️ **Development**
+Each check logs its own duration, so the bottleneck is measured, not guessed:
 
-### **Project Structure**
+![Per-step timing logs](docs/screenshots/05-timing.png)
+
+- **SSL** takes ~0.3 s, **VirusTotal** ~1–1.7 s and **BERT** ~0.4–0.6 s (the first inference after startup is slower, ~2.6 s).
+- **RDAP is the slowest step (2–6 s)** because `rdap.org` redirects to the registry, so one lookup is two HTTP requests, each with its own 5 s timeout. Repeat lookups for the same domain come from the 24-hour cache in ~0 s.
+- Because the checks run in parallel, total latency is close to the **slowest single check**, not the sum of all checks.
+
+---
+
+## 📁 Project Structure
 
 ```
 Satark_visionbot/
 ├── bot/
-│   ├── bot.py            # Telegram bot entrypoint
-│   └── test_detector.py  # Detector fixtures and tests
-├── web/
-│   ├── app.py            # Flask API + web UI entrypoint
-│   ├── templates/        # Web templates
-│   └── static/           # Web static assets
-├── extension/            # Chrome extension files
+│   ├── bot.py                 # Telegram bot: handlers, parallel analysis, reply formatting
+│   └── test_detector.py       # 12 offline unit tests
 ├── common/
-│   ├── bot_enhancements.py
+│   ├── bot_enhancements.py    # VirusTotal lookup, SQLite logs, /help and /stats
 │   └── ai_model/
-│       ├── local_bert.py # Local BERT inference
-│       └── phishing_detector.py
-├── requirements.txt
-└── README.md
+│       ├── local_bert.py      # Local BERT inference (loaded once, cached)
+│       └── phishing_detector.py  # Heuristics, SSL, RDAP, brand checks, scoring
+├── web/                       # Flask web UI + REST API
+├── extension/                 # Chrome extension (uses the local API)
+├── docs/screenshots/          # README images
+├── .env.template              # Copy to .env and fill in your secrets
+└── requirements.txt
 ```
-
-### **Adding New Features**
-
-1. Create shared detection helpers in `common/bot_enhancements.py`
-2. Update analysis pipeline in `bot/bot.py` and/or `web/app.py`
-3. Add tests for new functionality
-4. Update documentation
-
-## 📈 **Performance**
-
-The first model load downloads the BERT weights. Subsequent inferences use the cached model; latency depends on the machine and CPU.
-
-## 🤝 **Contributing**
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature-name`
-3. Make your changes and test thoroughly
-4. Submit a pull request with detailed description
-
-### **Contribution Guidelines**
-
-- Follow PEP 8 coding standards
-- Add tests for new features
-- Update documentation
-- Ensure backward compatibility
-
-## 📄 **License**
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 **Acknowledgments**
-
-- **python-telegram-bot** library for Telegram integration
-- **Hugging Face Transformers** and **PyTorch** for local model inference
-- **tldextract** for public-suffix-aware domain parsing
-- **Hugging Face** for the phishing BERT model
-
-## 📞 **Support**
-
-- **Issues**: [GitHub Issues](https://github.com/ankitaharihar/Satark_visionbot/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/ankitaharihar/Satark_visionbot/discussions)
-- **Email**: [Your email here]
-
-## 🔮 **Roadmap**
-
-- [ ] Expand and evaluate the labeled URL test corpus
-- [ ] Web dashboard for analytics
-- [ ] Multi-language support
-- [ ] Integration with threat intelligence feeds
-- [ ] Mobile app companion
-- [ ] Enterprise features
 
 ---
 
-**⚠️ Disclaimer**: This bot provides security analysis as a helpful tool but cannot guarantee 100% accuracy. Always use your judgment and verify sources independently for sensitive transactions.
-Detect Phishing URLs on telegram - @Satark_visionbot
+## ⚠️ Known Limitations
+
+- **BERT is overconfident.** It often reports 99–100% confidence. That is why its output is one weighted signal and not the final verdict.
+- **Homoglyph brands are not detected yet.** `paypa1` and `oneinch` are caught by the model and keywords, not by the brand check.
+- **A single VirusTotal engine is enough to mark a URL PHISHING.** Requiring at least two engines would reduce false positives.
+- **Not deployed 24/7.** The model needs ~3 GB RAM, more than free hosting tiers (~512 MB) offer. A suitable option is a free ARM VM (for example, Oracle Cloud Always Free) with a `systemd` service. The demo runs locally.
+- **Scope is credential phishing,** not general website quality. Ad-heavy or coupon sites can be rated SAFE.
+
+## 🔮 Roadmap
+
+- [ ] Evaluate on a larger labeled dataset (OpenPhish / PhishTank vs. Tranco top sites) and report precision and recall
+- [ ] Homoglyph normalization (`1→l`, `0→o`) and crypto brand list
+- [ ] Follow redirects for short links (`bit.ly`) and analyze the final destination
+- [ ] Show domain age in the reply ("4 years" / "unknown")
+- [ ] Require ≥2 VirusTotal engines before forcing a PHISHING verdict
+- [ ] Put an overall time budget on RDAP (query the registry directly and skip the extra redirect)
+
+---
+
+## 🔒 Security and Privacy
+
+- Analysis history (URL, verdict, Telegram user ID) is stored locally in SQLite (`analysis_logs.db`, git-ignored).
+- When `VT_API_KEY` is set, submitted URLs are sent to VirusTotal.
+- The tool assists your judgment but cannot guarantee 100% accuracy. Always verify sensitive links yourself.
+
+## 🙏 Acknowledgments
+
+[python-telegram-bot](https://python-telegram-bot.org) · [Hugging Face Transformers](https://huggingface.co/docs/transformers) · [PyTorch](https://pytorch.org) · [ealvaradob/bert-finetuned-phishing](https://huggingface.co/ealvaradob/bert-finetuned-phishing) · [tldextract](https://github.com/john-kurkowski/tldextract) · [RDAP](https://rdap.org) · [VirusTotal](https://www.virustotal.com)
+
+## 👩‍💻 Author
+
+**Ankita Harihar**: [GitHub](https://github.com/ankitaharihar) · [LinkedIn](https://www.linkedin.com/in/ankita-harihar/) · [Medium](https://medium.com/@AnkitaHarihar)
+
+## 📄 License
+
+MIT. See [LICENSE](LICENSE).
