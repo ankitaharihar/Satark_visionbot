@@ -11,7 +11,11 @@
 
 ## 🎬 Demo
 
-<!-- VIDEO: on github.com, edit this file and drag-and-drop Satark_Vision_Demo.mp4 onto this line -->
+
+
+https://github.com/user-attachments/assets/d9d3e709-c0cd-478b-920d-db1fd5960204
+
+
 
 | `/start` | Legit site → **SAFE** |
 |---|---|
