@@ -1,1 +1,0 @@
-worker: PYTHONPATH=/app python bot/bot.py

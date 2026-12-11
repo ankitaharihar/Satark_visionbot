@@ -65,7 +65,6 @@ form.addEventListener("submit", async (event) => {
     addItems(reasons, model.reasons || []);
     addItems(ai, [
       `BERT: ${model.ai_label || "N/A"} (${model.ai_confidence ?? "N/A"})`,
-      `Zero-shot: ${model.llm_label || "N/A"} (${model.llm_confidence ?? "N/A"})`,
     ]);
     addItems(intel, [
       `Malicious: ${ti.is_malicious ? "Yes" : "No"}`,

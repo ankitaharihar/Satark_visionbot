@@ -3,7 +3,6 @@
 Phishing Detector - AI Enhanced
 Uses HuggingFace model + heuristics + SSL + WHOIS + Brand detection
 """
-import os
 import re
 import ssl
 import socket
@@ -14,17 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from urllib.parse import urlparse
 from datetime import datetime, timezone
-from dotenv import load_dotenv
 import tldextract
 
 
-load_dotenv()
-
-HF_TOKEN = os.getenv("HF_TOKEN")
-HF_API_URL = os.getenv(
-    "PHISHING_MODEL_URL",
-    "https://router.huggingface.co/hf-inference/models/ealvaradob/bert-finetuned-phishing",
-)
 _TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=())
 
 # Known brands for impersonation detection
@@ -365,40 +356,6 @@ def classify_url(url: str):
         ai_reduce = int(max(3, min(12, ai_conf * 0.12)))
         score = max(0, score - ai_reduce)
 
-    # 9. Zero-shot AI Model Classification
-    llm_result = {"label": None, "confidence": None, "error": None}
-    llm_label = llm_result.get("label")
-    llm_confidence = llm_result.get("confidence")
-    llm_error = llm_result.get("error")
-    llm_strength = llm_result.get("ensemble_strength")
-    llm_votes = llm_result.get("model_votes") or []
-
-    details["llm_label"] = llm_label
-    details["llm_confidence"] = llm_confidence
-    details["llm_error"] = llm_error
-    details["llm_strength"] = llm_strength
-    details["llm_votes"] = llm_votes
-
-    if llm_label == "PHISHING":
-        llm_conf = float(llm_confidence or 0.0)
-        llm_add = int(max(10, min(35, llm_conf * 0.35)))
-        if isinstance(llm_strength, (int, float)) and llm_strength >= 40:
-            llm_add += 5
-        score += llm_add
-        reasons.append(
-            f"Zero-shot AI flagged phishing ({llm_confidence}% confidence, +{llm_add} risk)"
-        )
-    elif llm_label == "SAFE":
-        llm_conf = float(llm_confidence or 0.0)
-        llm_reduce = int(max(2, min(8, llm_conf * 0.08)))
-        score = max(0, score - llm_reduce)
-    elif llm_error:
-        reasons.append(f"Zero-shot AI model unavailable: {llm_error}")
-
-    if ai_label and llm_label and ai_label != llm_label:
-        reasons.append("AI models disagree, applying cautious scoring")
-        score += 5
-
     # Final Verdict
     score = min(score, 100)
     if score >= 70:
@@ -417,7 +374,4 @@ def classify_url(url: str):
         "impersonated_brands": brands,
         "ai_label": ai_label,
         "ai_confidence": ai_confidence,
-        "llm_label": llm_label,
-        "llm_confidence": llm_confidence,
-        "llm_error": llm_error,
     }

@@ -191,8 +191,6 @@ class BotCommandTests(unittest.IsolatedAsyncioTestCase):
             "reasons": [],
             "ai_label": "SAFE",
             "ai_confidence": 99.0,
-            "llm_label": None,
-            "llm_confidence": None,
         }
         threat_intel = {
             "is_malicious": False,
@@ -241,8 +239,6 @@ class WebAndThreatIntelTests(unittest.TestCase):
             "model_result": {
                 "ai_label": None,
                 "ai_confidence": None,
-                "llm_label": None,
-                "llm_confidence": None,
                 "reasons": [],
             },
             "threat_intel": {"sources": []},

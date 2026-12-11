@@ -204,33 +204,6 @@ def get_user_stats(user_id: int, db_path: str = THREAT_DB_PATH) -> Dict:
     finally:
         conn.close()
 
-# Rate limiting for bot usage
-class RateLimiter:
-    def __init__(self, max_requests: int = 10, time_window: int = 60):
-        self.max_requests = max_requests
-        self.time_window = time_window
-        self.requests = {}
-    
-    def is_allowed(self, user_id: int) -> bool:
-        """Check if user is within rate limits"""
-        now = datetime.now()
-        
-        if user_id not in self.requests:
-            self.requests[user_id] = []
-        
-        # Remove old requests outside time window
-        self.requests[user_id] = [
-            req_time for req_time in self.requests[user_id]
-            if (now - req_time).seconds < self.time_window
-        ]
-        
-        # Check if under limit
-        if len(self.requests[user_id]) < self.max_requests:
-            self.requests[user_id].append(now)
-            return True
-        
-        return False
-
 # Additional bot commands
 async def help_command(update, context):
     """Enhanced help command"""
